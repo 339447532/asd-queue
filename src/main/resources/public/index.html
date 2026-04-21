@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <title>延时队列管理台</title>
+    <script src="/assets/vendor/js/tailwind.forms.typography.cdn.js"></script>
+    <link href="/assets/vendor/css/inter.css" rel="stylesheet">
+    <link href="/assets/vendor/css/material-icons-round.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        primary: "#0D9488",
+                        "background-light": "#F8FAFC",
+                        "background-dark": "#0F172A"
+                    },
+                    fontFamily: {
+                        display: ["Inter", "sans-serif"]
+                    },
+                    borderRadius: {
+                        DEFAULT: "0.5rem"
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body {
+            font-family: "Inter", sans-serif;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+
+        .dark .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+
+        #data-table th,
+        #data-table td {
+            padding: 1.2rem 1.8rem;
+        }
+    </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 min-h-screen transition-colors duration-200">
+<div class="fixed top-0 left-0 w-full h-full overflow-hidden pointer-events-none -z-10">
+    <div class="absolute -top-24 -right-24 w-96 h-96 bg-teal-200/20 dark:bg-teal-900/10 rounded-full blur-3xl"></div>
+    <div class="absolute -bottom-24 -left-24 w-96 h-96 bg-blue-200/20 dark:bg-blue-900/10 rounded-full blur-3xl"></div>
+</div>
+
+<div class="max-w-[96rem] mx-auto px-6 py-8">
+    <header class="mb-8 flex justify-between items-end">
+        <div>
+            <h1 class="text-3xl font-bold tracking-tight text-slate-800 dark:text-white">延时队列管理台</h1>
+            <p class="text-slate-500 dark:text-slate-400 mt-1">查看任务状态、按条件搜索并执行移除操作</p>
+        </div>
+        <div class="flex items-center gap-3">
+            <button id="dark-toggle" class="p-2 rounded-full hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors" type="button">
+                <span class="material-icons-round text-slate-600 dark:text-slate-300">dark_mode</span>
+            </button>
+            <div class="h-8 w-px bg-slate-200 dark:bg-slate-700 mx-1"></div>
+            <div class="flex items-center gap-2 text-sm font-medium">
+                <span class="flex h-2 w-2 rounded-full bg-emerald-500"></span>
+                <span class="text-slate-600 dark:text-slate-400">系统在线</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl shadow-slate-200/50 dark:shadow-none rounded-2xl overflow-hidden">
+        <div class="p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+            <div class="flex flex-col md:flex-row gap-4">
+                <div class="relative flex-grow">
+                    <span class="material-icons-round absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xl">search</span>
+                    <input id="search-input" class="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-sm" placeholder="输入 UUID / 回调地址 / 类型关键字..." type="text">
+                </div>
+                <div class="flex gap-3">
+                    <select id="type-filter" class="w-[180px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary/20 outline-none">
+                        <option value="all">所有类型</option>
+                    </select>
+                    <button id="search-btn" class="bg-primary hover:bg-teal-700 text-white px-6 py-2.5 rounded-xl font-medium text-sm transition-all shadow-lg shadow-teal-600/20 flex items-center gap-2" type="button">
+                        <span>搜索</span>
+                    </button>
+                    <button id="reset-btn" class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 px-6 py-2.5 rounded-xl font-medium text-sm transition-all flex items-center gap-2" type="button">
+                        <span>重置</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="px-6 py-3 flex items-center justify-between bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800">
+            <div class="flex items-center gap-6">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">总记录数</span>
+                    <span id="total-items" class="bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-400 px-2 py-0.5 rounded text-sm font-bold">0</span>
+                </div>
+                <div class="flex items-center gap-2 text-sm text-slate-500">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span>已加载 <span id="loaded-items">0</span> 条记录</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <button id="refresh-btn" class="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-primary transition-colors" type="button">
+                    <span class="material-icons-round text-lg">refresh</span>
+                    刷新数据
+                </button>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto custom-scrollbar">
+            <table id="data-table" class="w-full text-left border-collapse">
+                <thead>
+                <tr class="bg-slate-50/50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800">
+                    <th class="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">UUID</th>
+                    <th class="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">回调地址</th>
+                    <th class="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">业务数据</th>
+                    <th class="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">类型</th>
+                    <th class="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">回调时间</th>
+                    <th class="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">重试</th>
+                    <th class="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">间隔(MS)</th>
+                    <th class="px-6 py-4 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-right">操作</th>
+                </tr>
+                </thead>
+                <tbody id="table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+            </table>
+        </div>
+
+        <div class="px-6 py-5 bg-slate-50/50 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2 text-sm text-slate-500">
+                    每页显示
+                    <select disabled class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg py-1 px-2 focus:ring-1 focus:ring-primary outline-none">
+                        <option>15 条</option>
+                    </select>
+                </div>
+            </div>
+            <nav class="flex items-center gap-1">
+                <button id="prev-page" class="p-2 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-white dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 disabled:opacity-50" type="button">
+                    <span class="material-icons-round">chevron_left</span>
+                </button>
+                <div id="page-numbers" class="flex items-center gap-1"></div>
+                <button id="next-page" class="p-2 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-white dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 disabled:opacity-50" type="button">
+                    <span class="material-icons-round">chevron_right</span>
+                </button>
+            </nav>
+            <div id="range-summary" class="text-sm text-slate-500">显示 0 - 0 / 共 0 条</div>
+        </div>
+    </main>
+
+    <footer class="mt-8 text-center">
+        <p class="text-xs text-slate-400">© 2024 任务队列管理系统 - v2.4.0 Stable</p>
+    </footer>
+</div>
+
+<div id="preview-modal" class="fixed inset-0 z-50 hidden">
+    <div id="preview-overlay" class="absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]"></div>
+    <div class="relative flex min-h-full items-center justify-center p-4">
+        <div class="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl shadow-slate-900/20 overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-semibold text-slate-800 dark:text-slate-100">任务详情预览</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">实时数据</p>
+                </div>
+                <button id="preview-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    <span class="material-icons-round text-xl pointer-events-none">close</span>
+                </button>
+            </div>
+            <div class="p-5">
+                <pre id="preview-content" class="custom-scrollbar max-h-[65vh] overflow-auto text-xs leading-6 whitespace-pre-wrap break-all rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-4 text-slate-700 dark:text-slate-200"></pre>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/assets/vendor/js/jquery-2.1.4.min.js"></script>
+<script>
+    const itemsPerPage = 15;
+    let currentPage = 1;
+    let currentSearch = "";
+    let currentType = "all";
+    let totalItems = 0;
+    let currentRows = 0;
+    let isLoading = false;
+    let rowMap = {};
+    let isPreviewOpen = false;
+
+    function getCookie(name) {
+        const value = "; " + document.cookie;
+        const parts = value.split("; " + name + "=");
+        if (parts.length === 2) {
+            return parts.pop().split(";").shift();
+        }
+        return "";
+    }
+
+    function formatNumber(value) {
+        return (Number(value) || 0).toLocaleString("en-US");
+    }
+
+    function escapeHtml(value) {
+        return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function getTotalPageCount() {
+        return Math.max(1, Math.ceil((Number(totalItems) || 0) / itemsPerPage));
+    }
+
+    function timestampToDateTime(timestamp) {
+        if (!timestamp) {
+            return "-";
+        }
+        const date = new Date(timestamp);
+        const year = date.getFullYear();
+        const month = ("0" + (date.getMonth() + 1)).slice(-2);
+        const day = ("0" + date.getDate()).slice(-2);
+        const hours = ("0" + date.getHours()).slice(-2);
+        const minutes = ("0" + date.getMinutes()).slice(-2);
+        const seconds = ("0" + date.getSeconds()).slice(-2);
+        return year + "-" + month + "-" + day + " " + hours + ":" + minutes + ":" + seconds;
+    }
+
+    function shortUuid(uuid) {
+        const str = String(uuid || "");
+        if (str.length <= 18) {
+            return str;
+        }
+        return str.slice(0, 8) + "..." + str.slice(-6);
+    }
+
+    function setLoadingState(loading) {
+        isLoading = loading;
+        document.getElementById("search-btn").disabled = loading;
+        document.getElementById("reset-btn").disabled = loading;
+        document.getElementById("refresh-btn").disabled = loading;
+        updatePagination(totalItems, currentPage);
+    }
+
+    function updateTypeOptions(dataList) {
+        const typeSet = {};
+        for (let i = 0; i < dataList.length; i++) {
+            const t = String(dataList[i].type || "").trim();
+            if (t) {
+                typeSet[t] = true;
+            }
+        }
+
+        const typeKeys = Object.keys(typeSet).sort();
+        const select = document.getElementById("type-filter");
+        const before = currentType;
+        let html = '<option value="all">所有类型</option>';
+        for (let i = 0; i < typeKeys.length; i++) {
+            html += '<option value="' + escapeHtml(typeKeys[i]) + '">' + escapeHtml(typeKeys[i]) + "</option>";
+        }
+        select.innerHTML = html;
+
+        if (before !== "all" && typeSet[before]) {
+            select.value = before;
+        } else {
+            currentType = "all";
+            select.value = "all";
+        }
+    }
+
+    function renderEmptyTable(message) {
+        const tbody = document.getElementById("table-body");
+        tbody.innerHTML = '<tr><td colspan="8" class="px-6 py-8 text-center text-slate-400 text-sm">' + escapeHtml(message) + "</td></tr>";
+    }
+
+    function renderRows(data) {
+        const tbody = document.getElementById("table-body");
+        if (!data.length) {
+            renderEmptyTable("暂无数据");
+            return;
+        }
+
+        let html = "";
+        for (let i = 0; i < data.length; i++) {
+            const item = data[i];
+            const uuid = String(item.uuid || "");
+            const delayTime = timestampToDateTime(item.delayTime);
+            const retryNum = Number(item.retryNum) || 0;
+            const retryClass = retryNum > 0 ? "text-sm font-medium text-amber-500" : "text-sm font-medium text-slate-400";
+            const rowBg = i % 2 === 1 ? " bg-slate-50/30 dark:bg-slate-800/20" : "";
+
+            rowMap[uuid] = item;
+
+            html += ''
+                + '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group' + rowBg + '">'
+                + '  <td class="px-6 py-4"><span class="font-mono text-xs text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300 transition-colors" title="' + escapeHtml(uuid) + '">' + escapeHtml(shortUuid(uuid)) + "</span></td>"
+                + '  <td class="px-6 py-4"><span class="text-sm text-slate-600 dark:text-slate-400 truncate max-w-[180px] inline-block" title="' + escapeHtml(item.url) + '">' + escapeHtml(item.url) + "</span></td>"
+                + '  <td class="px-6 py-4"><code class="text-xs bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded text-pink-600 dark:text-pink-400 truncate max-w-[180px] inline-block" title="' + escapeHtml(item.data) + '">' + escapeHtml(item.data) + "</code></td>"
+                + '  <td class="px-6 py-4"><span class="text-xs font-semibold px-2 py-1 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400">' + escapeHtml(item.type) + "</span></td>"
+                + '  <td class="px-6 py-4 text-center"><span class="text-sm text-slate-600 dark:text-slate-400">' + escapeHtml(delayTime) + "</span></td>"
+                + '  <td class="px-6 py-4 text-center"><span class="' + retryClass + '">' + escapeHtml(retryNum) + "</span></td>"
+                + '  <td class="px-6 py-4 text-center"><span class="text-sm text-slate-600 dark:text-slate-400">' + escapeHtml(item.retryInterval) + "</span></td>"
+                + '  <td class="px-6 py-4 text-right">'
+                + '    <div class="flex justify-end gap-2">'
+                + '      <button class="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors text-slate-400 hover:text-primary action-view" data-uuid="' + escapeHtml(uuid) + '" type="button" title="查看">'
+                + '        <span class="material-icons-round text-xl pointer-events-none">visibility</span>'
+                + "      </button>"
+                + '      <button class="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors text-slate-400 hover:text-red-500 action-delete" data-uuid="' + escapeHtml(uuid) + '" type="button" title="删除">'
+                + '        <span class="material-icons-round text-xl pointer-events-none">delete_outline</span>'
+                + "      </button>"
+                + "    </div>"
+                + "  </td>"
+                + "</tr>";
+        }
+
+        tbody.innerHTML = html;
+    }
+
+    function buildPageList(totalPages, page) {
+        if (totalPages <= 5) {
+            const pages = [];
+            for (let i = 1; i <= totalPages; i++) {
+                pages.push(i);
+            }
+            return pages;
+        }
+
+        if (page <= 3) {
+            return [1, 2, 3, "...", totalPages];
+        }
+        if (page >= totalPages - 2) {
+            return [1, "...", totalPages - 2, totalPages - 1, totalPages];
+        }
+        return [1, "...", page, page + 1, "...", totalPages];
+    }
+
+    function renderPageNumbers() {
+        const totalPageCount = getTotalPageCount();
+        const list = buildPageList(totalPageCount, currentPage);
+        let html = "";
+
+        for (let i = 0; i < list.length; i++) {
+            const item = list[i];
+            if (item === "...") {
+                html += '<span class="px-2 text-slate-400">...</span>';
+            } else {
+                const active = item === currentPage;
+                const className = active
+                    ? "w-10 h-10 flex items-center justify-center rounded-lg bg-primary text-white font-bold"
+                    : "w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 font-medium";
+                html += '<button class="' + className + ' page-number" type="button" data-page="' + item + '">' + item + "</button>";
+            }
+        }
+
+        document.getElementById("page-numbers").innerHTML = html;
+    }
+
+    function updatePagination(totalValue, nowPage) {
+        totalItems = Number(totalValue) || 0;
+        const totalPageCount = getTotalPageCount();
+
+        document.getElementById("total-items").textContent = formatNumber(totalItems);
+        document.getElementById("loaded-items").textContent = formatNumber(currentRows);
+
+        const prev = document.getElementById("prev-page");
+        const next = document.getElementById("next-page");
+        prev.disabled = isLoading || currentPage <= 1;
+        next.disabled = isLoading || currentPage >= totalPageCount;
+
+        renderPageNumbers();
+
+        let start = 0;
+        let end = 0;
+        if (totalItems > 0 && currentRows > 0) {
+            start = (nowPage - 1) * itemsPerPage + 1;
+            end = Math.min(start + currentRows - 1, totalItems);
+        }
+        document.getElementById("range-summary").textContent = "显示 " + formatNumber(start) + " - " + formatNumber(end) + " / 共 " + formatNumber(totalItems) + " 条";
+    }
+
+    function renderTable(search) {
+        setLoadingState(true);
+        rowMap = {};
+
+        $.ajax({
+            url: "api/list?currentPage=" + currentPage + "&search=" + encodeURIComponent(search || ""),
+            type: "GET",
+            headers: { auth: getCookie("auth") },
+            success: function(rep) {
+                const rawData = Array.isArray(rep.data) ? rep.data : [];
+                totalItems = Number(rep.totalPages) || 0;
+                updateTypeOptions(rawData);
+
+                let data = rawData;
+                if (currentType !== "all") {
+                    data = rawData.filter(function(item) {
+                        return String(item.type || "") === currentType;
+                    });
+                }
+
+                currentRows = data.length;
+                renderRows(data);
+                updatePagination(totalItems, currentPage);
+            },
+            error: function(error) {
+                console.error("Error:", error);
+                renderEmptyTable("加载失败，请重新登录");
+                window.location.href = "/";
+            },
+            complete: function() {
+                setLoadingState(false);
+                updatePagination(totalItems, currentPage);
+            }
+        });
+    }
+
+    function deleteItem(uuid) {
+        if (!uuid) {
+            return;
+        }
+        if (!window.confirm("确认删除任务 " + uuid + " ?")) {
+            return;
+        }
+
+        $.ajax({
+            url: "api/remove?uuid=" + encodeURIComponent(uuid),
+            type: "GET",
+            headers: { auth: getCookie("auth") },
+            success: function(rep) {
+                if (rep.code === 200) {
+                    renderTable(currentSearch);
+                } else {
+                    alert(rep.message || "删除失败");
+                }
+            },
+            error: function(error) {
+                console.error("Error:", error);
+                alert("删除失败，请稍后重试");
+            }
+        });
+    }
+
+    function openPreview(item) {
+        document.getElementById("preview-content").textContent = JSON.stringify(item, null, 2);
+        document.getElementById("preview-modal").classList.remove("hidden");
+        document.body.classList.add("overflow-hidden");
+        isPreviewOpen = true;
+    }
+
+    function closePreview() {
+        document.getElementById("preview-modal").classList.add("hidden");
+        document.body.classList.remove("overflow-hidden");
+        isPreviewOpen = false;
+    }
+
+    function viewItem(uuid) {
+        const item = rowMap[uuid];
+        if (!item) {
+            return;
+        }
+        openPreview(item);
+    }
+
+    function searchItems() {
+        currentSearch = document.getElementById("search-input").value.trim();
+        currentPage = 1;
+        renderTable(currentSearch);
+    }
+
+    function resetItems() {
+        document.getElementById("search-input").value = "";
+        currentSearch = "";
+        currentType = "all";
+        document.getElementById("type-filter").value = "all";
+        currentPage = 1;
+        renderTable(currentSearch);
+    }
+
+    document.getElementById("dark-toggle").addEventListener("click", function() {
+        document.documentElement.classList.toggle("dark");
+    });
+
+    document.getElementById("search-btn").addEventListener("click", searchItems);
+    document.getElementById("reset-btn").addEventListener("click", resetItems);
+    document.getElementById("refresh-btn").addEventListener("click", function() {
+        renderTable(currentSearch);
+    });
+
+    document.getElementById("search-input").addEventListener("keydown", function(event) {
+        if (event.key === "Enter") {
+            searchItems();
+        }
+    });
+
+    document.getElementById("type-filter").addEventListener("change", function(event) {
+        currentType = event.target.value;
+        currentPage = 1;
+        renderTable(currentSearch);
+    });
+
+    document.getElementById("prev-page").addEventListener("click", function() {
+        if (currentPage > 1) {
+            currentPage--;
+            renderTable(currentSearch);
+        }
+    });
+
+    document.getElementById("next-page").addEventListener("click", function() {
+        if (currentPage < getTotalPageCount()) {
+            currentPage++;
+            renderTable(currentSearch);
+        }
+    });
+
+    document.getElementById("page-numbers").addEventListener("click", function(event) {
+        const target = event.target;
+        if (!target || !target.classList.contains("page-number")) {
+            return;
+        }
+        const page = Number(target.getAttribute("data-page"));
+        if (!page || page === currentPage) {
+            return;
+        }
+        currentPage = page;
+        renderTable(currentSearch);
+    });
+
+    document.getElementById("table-body").addEventListener("click", function(event) {
+        const button = event.target.closest("button");
+        if (!button) {
+            return;
+        }
+        const uuid = button.getAttribute("data-uuid") || "";
+        if (button.classList.contains("action-delete")) {
+            deleteItem(uuid);
+        } else if (button.classList.contains("action-view")) {
+            viewItem(uuid);
+        }
+    });
+
+    document.getElementById("preview-close").addEventListener("click", closePreview);
+    document.getElementById("preview-overlay").addEventListener("click", closePreview);
+    document.addEventListener("keydown", function(event) {
+        if (event.key === "Escape" && isPreviewOpen) {
+            closePreview();
+        }
+    });
+
+    renderTable(currentSearch);
+</script>
+</body>
+</html>
